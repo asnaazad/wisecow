@@ -21,16 +21,53 @@ jobs:
       - name: Set image name
         run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
-      - name: Login to GitHub Container Registry
+      - name: Login to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Docker image
+      - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+  deploy:
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64]
+
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Deploy to Minikube
+        shell: powershell
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $image = "ghcr.io/$($env:GITHUB_REPOSITORY.ToLowerInvariant()):$env:GITHUB_SHA"
+
+          $env:GHCR_TOKEN | docker login ghcr.io -u $env:GITHUB_ACTOR --password-stdin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          try {
+            docker pull $image
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            minikube image load $image
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            kubectl --context=minikube set image deployment/wisecow-deployment wisecow=$image
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            kubectl --context=minikube rollout status deployment/wisecow-deployment --timeout=180s
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          finally {
+            docker logout ghcr.io
+          }
