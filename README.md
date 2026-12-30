@@ -1,28 +1,81 @@
-# Cow wisdom web server
 
-## Prerequisites
+# Wisecow - DevOps Practical Assessment
 
+This project is developed as part of the AccuKnox DevOps Trainee Practical Assessment. It includes containerization, Kubernetes deployment, CI/CD automation, TLS configuration and monitoring scripts.
+
+## Technologies Used
+
+- Docker
+- Kubernetes (Minikube)
+- GitHub Actions
+- GitHub Container Registry (GHCR)
+- NGINX Ingress
+- OpenSSL
+- Bash
+
+## Docker
+
+Build and run the application:
+
+```bash
+docker build -t wisecow:v1 .
+docker run -d --name wisecow -p 4499:4499 wisecow:v1
 ```
-sudo apt install fortune-mod cowsay -y
+
+Access the application at `http://localhost:4499`.
+
+## Kubernetes Deployment
+
+```bash
+minikube start --driver=docker
+minikube image load wisecow:v1
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl get pods,svc
 ```
 
-## How to use?
+The application is deployed with two replicas and exposed using a ClusterIP Service.
 
-1. Run `./wisecow.sh`
-2. Point the browser to server port (default 4499)
+## CI/CD Pipeline
 
-## What to expect?
-![wisecow](https://github.com/nyrahul/wisecow/assets/9133227/8d6bfde3-4a5a-480e-8d55-3fef60300d98)
+GitHub Actions is configured to automatically build and push Docker images to GitHub Container Registry. A self-hosted Windows runner handles continuous deployment to the local Minikube cluster.
 
-# Problem Statement
-Deploy the wisecow application as a k8s app
+## TLS Implementation
 
-## Requirement
-1. Create Dockerfile for the image and corresponding k8s manifest to deploy in k8s env. The wisecow service should be exposed as k8s service.
-2. Github action for creating new image when changes are made to this repo
-3. [Challenge goal]: Enable secure TLS communication for the wisecow app.
+Secure HTTPS communication is configured using NGINX Ingress and a self-signed TLS certificate.
 
-## Expected Artifacts
-1. Github repo containing the app with corresponding dockerfile, k8s manifest, any other artifacts needed.
-2. Github repo with corresponding github action.
-3. Github repo should be kept private and the access should be enabled for following github IDs: nyrahul
+After creating the Kubernetes TLS Secret:
+
+```bash
+minikube addons enable ingress
+kubectl apply -f k8s/ingress.yaml
+kubectl port-forward -n ingress-nginx svc/ingress-nginx-controller 8443:443
+```
+
+Access the application at `https://localhost:8443`.
+
+## Monitoring Scripts
+
+### System Health Monitoring
+
+Monitors CPU usage, memory usage, disk space and process count. Displays alerts when the predefined thresholds are exceeded.
+
+```bash
+bash scripts/system-health.sh
+```
+
+### Application Health Checker
+
+Checks HTTP status codes and reports whether the application is UP or DOWN.
+
+```bash
+bash scripts/app-health.sh https://localhost:8443 /c/Users/asnaa/wisecow-tls/tls.crt
+```
+
+## Author
+
+Asna Azad
+
+## Acknowledgement
+
+Original application: [Wisecow](https://github.com/nyrahul/wisecow)
